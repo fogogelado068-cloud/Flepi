@@ -1,0 +1,1611 @@
+```html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Flappy Bird: Você vs Iris</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    /* Configuração base e tipografia */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #071326;
+      color: #f8fafc;
+    }
+
+    /* Container principal em tela cheia responsiva com identidade azul e laranja */
+    .game-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(249, 115, 22, 0.22), transparent 42%),
+        radial-gradient(circle at 82% 8%, rgba(14, 165, 233, 0.28), transparent 48%),
+        radial-gradient(circle at top, #0c2447 0%, #071326 78%);
+    }
+
+    /* Área de jogo com proporção confortável e adaptação mobile/desktop */
+    .stage-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 1100px;
+      max-height: 920px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    @media (min-width: 768px) {
+      .stage-wrapper {
+        width: calc(100vw - 2rem);
+        height: calc(100vh - 2rem);
+        border-radius: 1.5rem;
+        box-shadow:
+          0 25px 60px -15px rgba(2, 10, 26, 0.85),
+          0 0 0 1px rgba(56, 189, 248, 0.22),
+          0 0 28px -10px rgba(249, 115, 22, 0.35);
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Botões estilizados retrô-modernos com efeito tátil */
+    .btn-arcade {
+      transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.12s ease, filter 0.15s ease;
+    }
+
+    .btn-arcade:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+
+    .btn-arcade:active {
+      transform: translateY(2px) scale(0.98);
+    }
+
+    /* Balão de fala da Iris com animação suave */
+    @keyframes popIn {
+      0% {
+        opacity: 0;
+        transform: translateY(8px) scale(0.92);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .iris-bubble-anim {
+      animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Sombra de texto para placar */
+    .score-stroke {
+      text-shadow: 0 3px 0 rgba(15, 23, 42, 0.85), 0 6px 14px rgba(0, 0, 0, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <!-- Estrutura principal do jogo -->
+  <div class="game-shell">
+    <div id="stageWrapper" class="stage-wrapper">
+      <!-- Canvas HTML5 em tela cheia dentro do palco -->
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- HUD Superior: Placar Lado a Lado, Vitórias e Controles Rápidos -->
+      <div class="pointer-events-none absolute top-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-col gap-2">
+        <div class="flex items-start justify-between gap-2">
+          <!-- Placar Jogador 1 (Você - Azul) -->
+          <div class="bg-sky-950/80 backdrop-blur-md border border-sky-400/45 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center gap-2.5 shadow-lg">
+            <div class="w-3.5 h-3.5 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 ring-2 ring-orange-400/80 shrink-0"></div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-sky-300">Você</span>
+                <span id="hudP1Wins" class="text-[10px] sm:text-[11px] font-extrabold bg-sky-500/20 text-sky-200 px-1.5 py-0.5 rounded-md border border-sky-400/35">0V</span>
+              </div>
+              <div id="hudP1Score" class="text-xl sm:text-2xl font-black text-white score-stroke leading-tight">0</div>
+            </div>
+          </div>
+
+          <!-- Indicador Central de Modo / Rodada -->
+          <div class="hidden sm:flex flex-col items-center bg-slate-950/75 backdrop-blur-md border border-orange-400/35 rounded-2xl px-3.5 py-2 shadow-lg">
+            <span id="hudRound" class="text-[11px] font-bold uppercase tracking-widest text-sky-200">Rodada 1</span>
+            <span id="hudModeBadge" class="text-xs font-extrabold text-orange-400 mt-0.5">Você + Iris (IA)</span>
+          </div>
+
+          <!-- Placar Jogador 2 (Iris - Roxo) + Botões de Controle -->
+          <div class="flex items-start gap-2">
+            <div class="bg-purple-950/75 backdrop-blur-md border border-purple-400/45 rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center gap-2.5 shadow-lg">
+              <div class="text-right">
+                <div class="flex items-center justify-end gap-1.5">
+                  <span id="hudP2Wins" class="text-[10px] sm:text-[11px] font-extrabold bg-purple-500/25 text-purple-200 px-1.5 py-0.5 rounded-md border border-purple-400/35">0V</span>
+                  <span id="hudP2Label" class="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-purple-300">Iris</span>
+                </div>
+                <div id="hudP2Score" class="text-xl sm:text-2xl font-black text-white score-stroke leading-tight">0</div>
+              </div>
+              <div class="w-3.5 h-3.5 rounded-full bg-gradient-to-br from-purple-400 to-fuchsia-700 ring-2 ring-sky-300/80 shrink-0"></div>
+            </div>
+
+            <!-- Botões de Mudo e Pausa/Menu -->
+            <div class="pointer-events-auto flex flex-col gap-1.5">
+              <button
+                id="btnMute"
+                type="button"
+                aria-label="Alternar som"
+                title="Som ligado/desligado"
+                class="btn-arcade w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-sky-950/85 hover:bg-sky-900 border border-sky-400/30 flex items-center justify-center text-sm sm:text-base shadow-lg cursor-pointer"
+              >
+                🔊
+              </button>
+              <button
+                id="btnMenuTop"
+                type="button"
+                aria-label="Voltar ao menu"
+                title="Menu inicial"
+                class="btn-arcade w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-sky-950/85 hover:bg-sky-900 border border-sky-400/30 flex items-center justify-center text-xs font-bold text-orange-300 shadow-lg cursor-pointer"
+              >
+                ☰
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Balão de fala arrogante/debochada da Iris -->
+        <div id="irisSpeechContainer" class="min-h-[34px] flex justify-center sm:justify-end sm:pr-14">
+          <div
+            id="irisSpeechBubble"
+            class="hidden iris-bubble-anim max-w-xs sm:max-w-sm bg-orange-950/90 backdrop-blur-md border border-orange-400/55 text-orange-100 text-xs sm:text-sm font-semibold px-3.5 py-1.5 rounded-2xl rounded-tr-sm shadow-xl flex items-center gap-2"
+          >
+            <span class="text-orange-300 font-black shrink-0">Iris:</span>
+            <span id="irisSpeechText">Olha o nível... nem esquentei as asas ainda.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dicas sutis de toque/teclado durante o jogo -->
+      <div
+        id="gameplayHint"
+        class="pointer-events-none hidden z-10 absolute bottom-4 left-0 right-0 px-4 flex justify-between items-end text-[11px] sm:text-xs font-semibold text-white/85 drop-shadow"
+      >
+        <div id="hintLeft" class="bg-sky-950/75 backdrop-blur-sm border border-sky-400/30 px-3 py-1.5 rounded-xl">
+          Você: <span class="text-sky-300 font-bold">ESPAÇO</span> ou <span class="text-orange-300 font-bold">Toque Esq.</span>
+        </div>
+        <div id="hintRight" class="bg-orange-950/75 backdrop-blur-sm border border-orange-400/30 px-3 py-1.5 rounded-xl text-right">
+          Iris: <span class="text-orange-300 font-bold">Modo IA Ativo</span>
+        </div>
+      </div>
+
+      <!-- TELA INICIAL (OVERLAY) -->
+      <div
+        id="startOverlay"
+        class="absolute inset-0 z-30 flex items-center justify-center p-4 bg-sky-950/70 backdrop-blur-md overflow-y-auto"
+      >
+        <div class="w-full max-w-md bg-slate-900/95 border border-sky-400/25 rounded-3xl p-5 sm:p-6 shadow-2xl my-auto">
+          <!-- Cabeçalho -->
+          <div class="text-center mb-4">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-500/15 border border-orange-400/35 text-orange-200 text-xs font-bold mb-2">
+              <span>⚡ 2 Jogadores • 60 FPS</span>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              Flappy Bird: <span class="text-sky-400">Você</span> <span class="text-orange-400 text-lg">vs</span> <span class="text-orange-400">Iris</span>
+            </h1>
+            <p class="text-xs sm:text-sm text-sky-100/80 mt-1">
+              Desvie dos canos no visual azul &amp; laranja e tente superar a Iris!
+            </p>
+          </div>
+
+          <!-- Seleção de Modo de Jogo -->
+          <div class="mb-4">
+            <label class="block text-xs font-bold uppercase tracking-wider text-sky-300 mb-2">
+              Modo de Jogo
+            </label>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button
+                id="modeAiBtn"
+                type="button"
+                class="btn-arcade p-3 rounded-2xl border-2 border-orange-400 bg-orange-500/20 text-left cursor-pointer"
+              >
+                <div class="text-sm font-extrabold text-white flex items-center justify-between">
+                  <span>Você + Iris IA</span>
+                  <span>🤖</span>
+                </div>
+                <div class="text-[11px] text-orange-200 mt-0.5">Iris joga com alta precisão</div>
+              </button>
+
+              <button
+                id="modePvpBtn"
+                type="button"
+                class="btn-arcade p-3 rounded-2xl border border-sky-400/25 bg-sky-950/60 text-left cursor-pointer"
+              >
+                <div class="text-sm font-extrabold text-white flex items-center justify-between">
+                  <span>2 Jogadores</span>
+                  <span>🎮</span>
+                </div>
+                <div class="text-[11px] text-sky-200/80 mt-0.5">Iris no ↑ / W ou toque dir.</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Nível da IA da Iris (visível quando no modo IA) -->
+          <div id="aiDifficultyBox" class="mb-4 bg-sky-950/65 border border-sky-400/20 rounded-2xl p-3">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-sky-100">Nível da IA da Iris</span>
+              <span id="aiDifficultyLabel" class="text-xs font-extrabold text-orange-400">Mestre</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-ai="master"
+                class="ai-level-btn btn-arcade py-1.5 px-3 rounded-xl text-xs font-bold bg-orange-500/25 text-white border border-orange-400 cursor-pointer"
+              >
+                Mestre
+              </button>
+              <button
+                type="button"
+                data-ai="legend"
+                class="ai-level-btn btn-arcade py-1.5 px-3 rounded-xl text-xs font-bold bg-slate-900/85 text-sky-200 border border-sky-400/20 cursor-pointer"
+              >
+                Lenda
+              </button>
+            </div>
+          </div>
+
+          <!-- Resumo rápido de comandos -->
+          <div class="bg-sky-950/75 border border-sky-400/20 rounded-2xl p-3 mb-5 text-xs text-sky-100 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sky-300">🐦 Você (Azul &amp; Laranja):</span>
+              <span>ESPAÇO / ↑ / Clique / Toque</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span id="startIrisControlDesc" class="font-bold text-purple-300">🦚 Iris (Roxo &amp; Azul):</span>
+              <span id="startIrisControlKeys">Piloto Automático (IA Pro)</span>
+            </div>
+          </div>
+
+          <!-- Botão Principal Iniciar -->
+          <button
+            id="btnStartGame"
+            type="button"
+            class="btn-arcade w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-500 via-blue-600 to-orange-500 text-white font-black text-base tracking-wide shadow-lg shadow-orange-500/25 cursor-pointer"
+          >
+            COMEÇAR PARTIDA
+          </button>
+        </div>
+      </div>
+
+      <!-- TELA DE GAME OVER / RESULTADO DA RODADA -->
+      <div
+        id="gameOverOverlay"
+        class="hidden absolute inset-0 z-30 flex items-center justify-center p-4 bg-sky-950/75 backdrop-blur-md"
+      >
+        <div class="w-full max-w-md bg-slate-900/95 border border-sky-400/25 rounded-3xl p-5 sm:p-6 shadow-2xl text-center">
+          <div id="winnerBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-orange-500/20 text-orange-200 border border-orange-400/35 mb-2">
+            Fim de Rodada
+          </div>
+
+          <h2 id="gameOverTitle" class="text-2xl sm:text-3xl font-black text-white">
+            A Iris dominou o céu!
+          </h2>
+
+          <!-- Caixa de provocação / reação da Iris -->
+          <div class="mt-3 mb-4 bg-orange-950/60 border border-orange-400/35 rounded-2xl p-3 text-left">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-orange-300 mb-0.5">
+              Iris diz:
+            </div>
+            <p id="gameOverIrisQuote" class="text-xs sm:text-sm font-semibold text-orange-100 leading-relaxed">
+              "E eu é que sou a falha? Vai treinar mais, campeão."
+            </p>
+          </div>
+
+          <!-- Placar da Rodada e Total de Vitórias -->
+          <div class="grid grid-cols-2 gap-3 mb-5">
+            <div class="bg-sky-950/75 border border-sky-400/35 rounded-2xl p-3">
+              <div class="text-xs font-bold text-sky-300 uppercase">Você</div>
+              <div id="finalP1Score" class="text-2xl font-black text-white mt-0.5">0</div>
+              <div id="finalP1Wins" class="text-[11px] font-semibold text-sky-200/75 mt-0.5">Vitórias: 0</div>
+            </div>
+            <div class="bg-purple-950/65 border border-purple-400/35 rounded-2xl p-3">
+              <div id="finalP2Name" class="text-xs font-bold text-purple-300 uppercase">Iris</div>
+              <div id="finalP2Score" class="text-2xl font-black text-white mt-0.5">0</div>
+              <div id="finalP2Wins" class="text-[11px] font-semibold text-purple-200/75 mt-0.5">Vitórias: 0</div>
+            </div>
+          </div>
+
+          <!-- Ações Rápidas -->
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <button
+              id="btnRestartGame"
+              type="button"
+              class="btn-arcade flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 font-black text-sm sm:text-base shadow-lg shadow-orange-500/25 cursor-pointer"
+            >
+              JOGAR NOVAMENTE (ESPAÇO)
+            </button>
+            <button
+              id="btnBackToMenu"
+              type="button"
+              class="btn-arcade py-3 px-4 rounded-2xl bg-sky-900/80 hover:bg-sky-800 text-sky-100 font-bold text-sm border border-sky-400/25 cursor-pointer"
+            >
+              Modos
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Notificação Toast interna (sem alert()) -->
+      <div
+        id="toastBox"
+        class="pointer-events-none hidden fixed bottom-14 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 border border-white/20 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl"
+      ></div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * FLAPPY BIRD: VOCÊ VS IRIS (2 JOGADORES EM TELA ÚNICA)
+     * Arquitetura em HTML5 Canvas + Física 60fps + Web Audio API + IA Debochada
+     * =========================================================================
+     */
+
+    // --- 1. CONFIGURAÇÕES GERAIS E CONSTANTES DE FÍSICA ---
+    const CONFIG = {
+      gravity: 1680,           // px/s² - gravidade suave e responsiva
+      flapImpulse: -475,       // px/s - impulso vertical ao pular
+      maxFallSpeed: 640,       // px/s - velocidade máxima de queda
+      pipeSpeedBase: 215,      // px/s - velocidade inicial dos canos
+      pipeSpeedMax: 335,       // px/s - velocidade máxima progressiva
+      pipeWidth: 74,           // largura do cano clássico
+      pipeGapBase: 162,        // abertura vertical justa entre canos
+      pipeGapMin: 132,         // abertura mínima com pontuação alta
+      pipeSpawnInterval: 1.58, // segundos entre criação de canos
+      groundHeightRatio: 0.14, // altura da faixa de chão em relação ao canvas
+      birdRadius: 17,          // raio base de colisão
+      fixedStep: 1 / 120       // sub-passo fixo para estabilidade da física e da IA
+    };
+
+    // --- 2. REFERÊNCIAS DO DOM ---
+    const dom = {
+      stageWrapper: document.getElementById('stageWrapper'),
+      canvas: document.getElementById('gameCanvas'),
+      hudP1Score: document.getElementById('hudP1Score'),
+      hudP2Score: document.getElementById('hudP2Score'),
+      hudP1Wins: document.getElementById('hudP1Wins'),
+      hudP2Wins: document.getElementById('hudP2Wins'),
+      hudP2Label: document.getElementById('hudP2Label'),
+      hudRound: document.getElementById('hudRound'),
+      hudModeBadge: document.getElementById('hudModeBadge'),
+      irisSpeechBubble: document.getElementById('irisSpeechBubble'),
+      irisSpeechText: document.getElementById('irisSpeechText'),
+      gameplayHint: document.getElementById('gameplayHint'),
+      hintLeft: document.getElementById('hintLeft'),
+      hintRight: document.getElementById('hintRight'),
+      startOverlay: document.getElementById('startOverlay'),
+      gameOverOverlay: document.getElementById('gameOverOverlay'),
+      modeAiBtn: document.getElementById('modeAiBtn'),
+      modePvpBtn: document.getElementById('modePvpBtn'),
+      startIrisControlKeys: document.getElementById('startIrisControlKeys'),
+      btnStartGame: document.getElementById('btnStartGame'),
+      btnRestartGame: document.getElementById('btnRestartGame'),
+      btnBackToMenu: document.getElementById('btnBackToMenu'),
+      btnMenuTop: document.getElementById('btnMenuTop'),
+      btnMute: document.getElementById('btnMute'),
+      winnerBadge: document.getElementById('winnerBadge'),
+      gameOverTitle: document.getElementById('gameOverTitle'),
+      gameOverIrisQuote: document.getElementById('gameOverIrisQuote'),
+      finalP1Score: document.getElementById('finalP1Score'),
+      finalP2Score: document.getElementById('finalP2Score'),
+      finalP1Wins: document.getElementById('finalP1Wins'),
+      finalP2Wins: document.getElementById('finalP2Wins'),
+      finalP2Name: document.getElementById('finalP2Name'),
+      toastBox: document.getElementById('toastBox')
+    };
+
+    // --- 3. BANCO DE FALAS ARROGANTES, DEBOCHADAS E DESCULPAS DA IRIS ---
+    const IRIS_QUOTES = {
+      opening: [
+        'Olha o nível... nem esquentei as asas ainda e já tô sobrando.',
+        'Tenta acompanhar se tiver fôlego. Eu nasci pra esse céu.',
+        'Senta e observa como um voo de verdade é feito.',
+        'Já avisei que perder não faz parte do meu vocabulário, né?'
+      ],
+      earlyPipes: [
+        'Primeiro cano limpo, sem suor, sem drama. E você aí?',
+        'Viu como passa sem encostar? É técnica, não sorte.',
+        'Começo perfeito. Se quiser pedir dicas no meio do voo, eu até penso.'
+      ],
+      pipePass: [
+        'Mais um cano no bolso. Tá ficando fácil até demais.',
+        'Olha essa alinhada no vão. Você chama isso de voo?',
+        'Passei raspando com classe. Você só passou por teimosia.',
+        'Meu cálculo de trajetória nunca falha. O seu, infelizmente, sim.'
+      ],
+      p1Ahead: [
+        'Isso foi sorte de principiante! Não vai durar dois canos.',
+        'Cuidado com a altura, você não tem o meu talento. A queda vem.'
+      ],
+      nearMiss: [
+        'Quase encostou no cano, hein? Que susto feio!',
+        'Cuidado com a altura, você não tem o meu talento pra desviar disso.'
+      ],
+      p1Hit: [
+        'E eu é que sou a falha? Vai treinar mais, campeão.',
+        'De novo? Que vergonha para o seu lado da tela.',
+        'Bateu feio! O cano nem piscou e você já foi de base.',
+        'Olha o tombo... se precisar de ajuda pra levantar, eu rio primeiro.'
+      ],
+      p2Excuse: [
+        'O vento mudou de direção, não foi erro meu. Óbvio.',
+        'Esse cano estava torto, impossível ler direito assim.',
+        'Teve lag no ar! Se fosse normal eu passava rindo.',
+        'A gravidade deu um pico absurdo ali. Não conta como derrota.'
+      ],
+      irisWins: [
+        'Vitória da Iris! Detesto perder... ainda bem que eu nunca perco de verdade.',
+        'Eu avisei que o céu era meu. Placar fechado com superioridade!',
+        'Fácil demais! Vai querer revanche ou já deu de passar vergonha?'
+      ],
+      p1Wins: [
+        'O vento mudou de direção, não foi erro meu. Na próxima eu amasso.',
+        'Esse cano estava torto e o ritmo bugou! Quero revanche imediata.',
+        'Você só ganhou porque o ar tava pesado. Não se acha não!'
+      ],
+      tie: [
+        'Empate? Só porque eu peguei leve pra não te humilhar.',
+        'Empatamos, mas todo mundo sabe quem voou com mais estilo.'
+      ]
+    };
+
+    function pickRandom(list) {
+      return list[Math.floor(Math.random() * list.length)];
+    }
+
+    // --- 4. SISTEMA DE ÁUDIO RETRÔ VIA WEB AUDIO API ---
+    class RetroAudio {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      ensureContext() {
+        if (this.muted) return null;
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      }
+
+      setMuted(muteState) {
+        this.muted = muteState;
+      }
+
+      playFlap(isIris = false) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+
+          osc.type = isIris ? 'triangle' : 'sine';
+          const startFreq = isIris ? 360 : 300;
+          const endFreq = isIris ? 680 : 560;
+
+          osc.frequency.setValueAtTime(startFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.09);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.11, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.11);
+        } catch (err) {
+          // Falha silenciosa em ambientes sem áudio
+        }
+      }
+
+      playScore(isIris = false) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+
+          osc.type = 'square';
+          const base = isIris ? 659.25 : 587.33;
+          osc.frequency.setValueAtTime(base, now);
+          osc.frequency.setValueAtTime(base * 1.25, now + 0.065);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.07, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        } catch (err) {}
+      }
+
+      playHit() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(195, now);
+          osc.frequency.exponentialRampToValueAtTime(52, now + 0.24);
+
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        } catch (err) {}
+      }
+
+      playWin() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            const t = now + idx * 0.08;
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.001, t);
+            gain.gain.linearRampToValueAtTime(0.1, t + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.17);
+          });
+        } catch (err) {}
+      }
+    }
+
+    // --- 5. ESTADO DO JOGO E UTILITÁRIOS DE INTERFACE ---
+    const state = {
+      screen: 'menu',         // 'menu' | 'playing' | 'gameover'
+      mode: 'ai',             // 'ai' | 'pvp'
+      round: 1,
+      wins: { p1: 0, p2: 0 },
+      elapsed: 0,
+      pipeTimer: 0,
+      physicsAccumulator: 0,
+      groundScroll: 0,
+      cloudScroll: 0,
+      screenShake: 0,
+      speechTimer: 0,
+      lastTime: 0,
+      width: 800,
+      height: 600,
+      groundY: 516,
+      pipes: [],
+      particles: [],
+      floatingTexts: [],
+      birds: {
+        p1: null,
+        p2: null
+      }
+    };
+
+    const ctx = dom.canvas.getContext('2d');
+    const audio = new RetroAudio();
+    let toastTimeout = null;
+
+    function showToast(msg) {
+      dom.toastBox.textContent = msg;
+      dom.toastBox.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        dom.toastBox.classList.add('hidden');
+      }, 2200);
+    }
+
+    function setIrisSpeech(text, duration = 2.8) {
+      if (!text) return;
+      dom.irisSpeechText.textContent = text;
+      dom.irisSpeechBubble.classList.remove('hidden');
+      dom.irisSpeechBubble.classList.remove('iris-bubble-anim');
+      void dom.irisSpeechBubble.offsetWidth;
+      dom.irisSpeechBubble.classList.add('iris-bubble-anim');
+      state.speechTimer = duration;
+    }
+
+    function hideIrisSpeech() {
+      dom.irisSpeechBubble.classList.add('hidden');
+      state.speechTimer = 0;
+    }
+
+    // --- 6. CRIAÇÃO DOS PASSARINHOS ---
+    function createBird(id) {
+      const startX = Math.max(95, Math.min(state.width * 0.24, 210));
+      const startY = state.groundY * (id === 'p1' ? 0.44 : 0.54);
+      return {
+        id,
+        name: id === 'p1' ? 'Você' : 'Iris',
+        x: startX,
+        y: startY,
+        vy: 0,
+        radius: CONFIG.birdRadius,
+        rotation: 0,
+        wingPhase: 0,
+        flapCooldown: 0,
+        score: 0,
+        alive: true,
+        deathReason: '',
+        alpha: 1
+      };
+    }
+
+    function resetRoundBirds() {
+      state.birds.p1 = createBird('p1');
+      state.birds.p2 = createBird('p2');
+      if (state.birds.p2) {
+        state.birds.p2.x = state.birds.p1.x + 28;
+      }
+      state.pipes = [];
+      state.particles = [];
+      state.floatingTexts = [];
+      state.pipeTimer = 0.55;
+      state.elapsed = 0;
+      state.screenShake = 0;
+      updateHudScores();
+    }
+
+    // --- 7. PARTÍCULAS E EFEITOS VISUAIS ---
+    function spawnFlapParticles(bird) {
+      const isP1 = bird.id === 'p1';
+      for (let i = 0; i < 7; i++) {
+        const angle = Math.PI * 0.65 + Math.random() * Math.PI * 0.7;
+        const speed = 55 + Math.random() * 110;
+        state.particles.push({
+          x: bird.x - bird.radius * 0.5,
+          y: bird.y + 4,
+          vx: Math.cos(angle) * speed - 40,
+          vy: Math.sin(angle) * speed,
+          size: 3 + Math.random() * 3.5,
+          life: 0.35 + Math.random() * 0.2,
+          maxLife: 0.55,
+          color: isP1
+            ? (i % 2 === 0 ? '#38bdf8' : '#fb923c')
+            : (i % 2 === 0 ? '#c084fc' : '#38bdf8')
+        });
+      }
+    }
+
+    function spawnScoreParticles(x, y, isP1) {
+      for (let i = 0; i < 12; i++) {
+        const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
+        const speed = 70 + Math.random() * 120;
+        state.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 40,
+          size: 3.5 + Math.random() * 3,
+          life: 0.5,
+          maxLife: 0.5,
+          color: isP1 ? '#38bdf8' : '#c084fc'
+        });
+      }
+      state.floatingTexts.push({
+        x,
+        y: y - 16,
+        vy: -55,
+        text: '+1',
+        life: 0.65,
+        maxLife: 0.65,
+        color: isP1 ? '#7dd3fc' : '#e9d5ff'
+      });
+    }
+
+    function spawnCrashParticles(bird) {
+      for (let i = 0; i < 18; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 80 + Math.random() * 210;
+        state.particles.push({
+          x: bird.x,
+          y: bird.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 60,
+          size: 4 + Math.random() * 4,
+          life: 0.65 + Math.random() * 0.25,
+          maxLife: 0.9,
+          color: bird.id === 'p1' ? '#38bdf8' : '#a855f7'
+        });
+      }
+    }
+
+    // --- 8. AÇÃO DE PULO (FLAP) ---
+    function flapBird(bird) {
+      if (!bird || !bird.alive || state.screen !== 'playing') return;
+      if (bird.flapCooldown > 0) return;
+
+      bird.vy = CONFIG.flapImpulse;
+      bird.flapCooldown = 0.08;
+      bird.wingPhase = 0.6;
+      spawnFlapParticles(bird);
+      audio.playFlap(bird.id === 'p2');
+    }
+
+    // --- 9. IA DA IRIS (PRECISÃO CIRÚRGICA, ANTECIPAÇÃO E ZERO FALHA BOBA) ---
+    function updateIrisAI(bird) {
+      if (!bird || !bird.alive || state.mode !== 'ai' || state.screen !== 'playing') return;
+
+      const upcomingPipe = state.pipes.find(
+        (p) => p.x + p.width >= bird.x + bird.radius
+      );
+
+      const safeTop = Math.max(bird.radius + 28, state.groundY * 0.12);
+      const safeBottom = Math.min(state.groundY - bird.radius - 28, state.groundY * 0.88);
+
+      let targetY = state.groundY * 0.44;
+
+      if (upcomingPipe) {
+        const gapCenter = upcomingPipe.gapTop + upcomingPipe.gapHeight * 0.5;
+        const minSafeInGap = upcomingPipe.gapTop + bird.radius + 10;
+        const maxSafeInGap = upcomingPipe.gapTop + upcomingPipe.gapHeight - bird.radius - 10;
+        // Leve viés de +6px abaixo do centro compensando a gravidade ao atravessar o vão
+        targetY = Math.max(minSafeInGap, Math.min(maxSafeInGap, gapCenter + 6));
+      }
+
+      targetY = Math.max(safeTop, Math.min(safeBottom, targetY));
+
+      // Proteção imediata contra o chão ou teto
+      if (bird.y + bird.vy * 0.06 >= safeBottom && bird.vy > -110) {
+        flapBird(bird);
+        return;
+      }
+      if (bird.y <= safeTop && bird.vy < 0) {
+        return;
+      }
+
+      // Simula 2 frames futuros (em 60fps) para antecipar o cruzamento descendente de targetY
+      const step = 2 / 60;
+      const nextY = bird.y + bird.vy * step + 0.5 * CONFIG.gravity * step * step;
+      const crossingDownward = (bird.y >= targetY || nextY >= targetY) && bird.vy > -110;
+
+      // Em pontuações muito altas (25+), permite uma pequena variação rara sem comprometer o início
+      let highScoreBias = 0;
+      if (bird.score >= 25) {
+        const surge = Math.sin(state.elapsed * 2.1 + bird.score);
+        if (surge > 0.965 && Math.abs(bird.y - targetY) < 12) {
+          highScoreBias = 11;
+        }
+      }
+
+      if (crossingDownward && bird.y + highScoreBias >= targetY - 2) {
+        flapBird(bird);
+      }
+    }
+
+    // --- 10. GERAÇÃO E ATUALIZAÇÃO DOS CANOS ---
+    function getCurrentPipeSpeed() {
+      const topScore = Math.max(
+        state.birds.p1 ? state.birds.p1.score : 0,
+        state.birds.p2 ? state.birds.p2.score : 0
+      );
+      const progress = Math.min(topScore / 35, 1);
+      return CONFIG.pipeSpeedBase + (CONFIG.pipeSpeedMax - CONFIG.pipeSpeedBase) * progress;
+    }
+
+    function getCurrentPipeGap() {
+      const topScore = Math.max(
+        state.birds.p1 ? state.birds.p1.score : 0,
+        state.birds.p2 ? state.birds.p2.score : 0
+      );
+      const progress = Math.min(topScore / 40, 1);
+      const maxAllowedGap = Math.max(125, state.groundY * 0.34);
+      const baseGap = CONFIG.pipeGapBase - (CONFIG.pipeGapBase - CONFIG.pipeGapMin) * progress;
+      return Math.min(baseGap, maxAllowedGap);
+    }
+
+    function spawnPipe() {
+      const gapHeight = getCurrentPipeGap();
+      const minTopMargin = Math.max(58, state.groundY * 0.12);
+      const maxBottomMargin = Math.max(68, state.groundY * 0.14);
+      const availableHeight = state.groundY - minTopMargin - maxBottomMargin - gapHeight;
+      const gapTop = minTopMargin + Math.random() * Math.max(24, availableHeight);
+
+      state.pipes.push({
+        x: state.width + 24,
+        width: CONFIG.pipeWidth,
+        gapTop,
+        gapHeight,
+        passedP1: false,
+        passedP2: false
+      });
+    }
+
+    // --- 11. DETECÇÃO PRECISA DE COLISÃO ---
+    function circleIntersectsRect(cx, cy, cr, rx, ry, rw, rh) {
+      const closestX = Math.max(rx, Math.min(cx, rx + rw));
+      const closestY = Math.max(ry, Math.min(cy, ry + rh));
+      const dx = cx - closestX;
+      const dy = cy - closestY;
+      return (dx * dx + dy * dy) < (cr * cr);
+    }
+
+    function checkBirdCollisions(bird, pipe) {
+      if (!bird || !bird.alive) return;
+
+      if (bird.y + bird.radius >= state.groundY) {
+        bird.y = state.groundY - bird.radius;
+        killBird(bird, 'chao');
+        return;
+      }
+
+      if (bird.y - bird.radius <= 0) {
+        bird.y = bird.radius;
+        bird.vy = Math.max(0, bird.vy);
+      }
+
+      const hitRadius = bird.radius * 0.88;
+      if (pipe) {
+        const hitTop = circleIntersectsRect(
+          bird.x,
+          bird.y,
+          hitRadius,
+          pipe.x,
+          0,
+          pipe.width,
+          pipe.gapTop
+        );
+        const bottomY = pipe.gapTop + pipe.gapHeight;
+        const bottomH = Math.max(0, state.groundY - bottomY);
+        const hitBottom = circleIntersectsRect(
+          bird.x,
+          bird.y,
+          hitRadius,
+          pipe.x,
+          bottomY,
+          pipe.width,
+          bottomH
+        );
+
+        if (hitTop || hitBottom) {
+          killBird(bird, 'cano');
+        }
+      }
+    }
+
+    function killBird(bird, reason) {
+      if (!bird || !bird.alive) return;
+      bird.alive = false;
+      bird.deathReason = reason;
+      bird.vy = Math.min(bird.vy, -120);
+      state.screenShake = 8;
+      audio.playHit();
+      spawnCrashParticles(bird);
+
+      if (state.mode === 'ai') {
+        if (bird.id === 'p1' && state.birds.p2 && state.birds.p2.alive) {
+          setIrisSpeech(pickRandom(IRIS_QUOTES.p1Hit), 3.2);
+        } else if (bird.id === 'p2') {
+          setIrisSpeech(pickRandom(IRIS_QUOTES.p2Excuse), 3.4);
+        }
+      }
+    }
+
+    // --- 12. ATUALIZAÇÃO DO PLACAR E FIM DE RODADA ---
+    function updateHudScores() {
+      const p1 = state.birds.p1;
+      const p2 = state.birds.p2;
+      dom.hudP1Score.textContent = p1 ? p1.score : 0;
+      dom.hudP2Score.textContent = p2 ? p2.score : 0;
+      dom.hudP1Wins.textContent = `${state.wins.p1}V`;
+      dom.hudP2Wins.textContent = `${state.wins.p2}V`;
+      dom.hudRound.textContent = `Rodada ${state.round}`;
+
+      const isAi = state.mode === 'ai';
+      dom.hudP2Label.textContent = isAi ? 'Iris' : 'Iris (P2)';
+      dom.hudModeBadge.textContent = isAi ? 'Você + Iris (IA)' : '2 Jogadores';
+    }
+
+    function finishRound() {
+      if (state.screen === 'gameover') return;
+      state.screen = 'gameover';
+
+      const p1 = state.birds.p1;
+      const p2 = state.birds.p2;
+      const s1 = p1 ? p1.score : 0;
+      const s2 = p2 ? p2.score : 0;
+      const p2Label = state.mode === 'ai' ? 'Iris' : 'Iris (P2)';
+
+      let title = '';
+      let badge = '';
+      let quote = '';
+
+      if (s2 > s1) {
+        state.wins.p2 += 1;
+        badge = '🏆 Vitória da Iris';
+        title = state.mode === 'ai' ? 'A Iris dominou os céus!' : 'Iris (P2) venceu a rodada!';
+        quote = pickRandom(IRIS_QUOTES.irisWins);
+        audio.playWin();
+      } else if (s1 > s2) {
+        state.wins.p1 += 1;
+        badge = '🎉 Sua Vitória';
+        title = 'Você mandou bem demais!';
+        quote = pickRandom(IRIS_QUOTES.p1Wins);
+        audio.playWin();
+      } else {
+        badge = '🤝 Empate Acirrado';
+        title = `Empate em ${s1} ${s1 === 1 ? 'ponto' : 'pontos'}!`;
+        quote = pickRandom(IRIS_QUOTES.tie);
+      }
+
+      updateHudScores();
+
+      dom.winnerBadge.textContent = badge;
+      dom.gameOverTitle.textContent = title;
+      dom.gameOverIrisQuote.textContent = `"${quote}"`;
+      dom.finalP1Score.textContent = s1;
+      dom.finalP2Score.textContent = s2;
+      dom.finalP1Wins.textContent = `Vitórias: ${state.wins.p1}`;
+      dom.finalP2Wins.textContent = `Vitórias: ${state.wins.p2}`;
+      dom.finalP2Name.textContent = p2Label;
+
+      dom.gameplayHint.classList.add('hidden');
+      dom.gameOverOverlay.classList.remove('hidden');
+    }
+
+    // --- 13. LOOP PRINCIPAL DE SIMULAÇÃO (60FPS COM DELTA TIME E SUB-PASSO FIXO) ---
+    function stepPhysicsSubstep(dt) {
+      const pipeSpeed = getCurrentPipeSpeed();
+      state.groundScroll = (state.groundScroll + pipeSpeed * dt) % 48;
+      state.cloudScroll = (state.cloudScroll + pipeSpeed * 0.16 * dt) % 260;
+
+      state.pipeTimer -= dt;
+      if (state.pipeTimer <= 0) {
+        spawnPipe();
+        state.pipeTimer = CONFIG.pipeSpawnInterval;
+      }
+
+      updateIrisAI(state.birds.p2);
+
+      ['p1', 'p2'].forEach((key) => {
+        const bird = state.birds[key];
+        if (!bird) return;
+
+        if (bird.flapCooldown > 0) {
+          bird.flapCooldown = Math.max(0, bird.flapCooldown - dt);
+        }
+
+        if (bird.alive) {
+          bird.vy = Math.min(CONFIG.maxFallSpeed, bird.vy + CONFIG.gravity * dt);
+          bird.y += bird.vy * dt;
+          bird.wingPhase += dt * 18;
+
+          const targetRot = bird.vy < 0 ? -0.42 : Math.min(Math.PI * 0.42, (bird.vy / CONFIG.maxFallSpeed) * 1.15);
+          bird.rotation += (targetRot - bird.rotation) * Math.min(1, dt * 14);
+        } else {
+          bird.vy = Math.min(CONFIG.maxFallSpeed * 1.1, bird.vy + CONFIG.gravity * 1.15 * dt);
+          bird.y = Math.min(state.groundY - bird.radius, bird.y + bird.vy * dt);
+          bird.rotation = Math.min(Math.PI * 0.5, bird.rotation + dt * 7);
+          bird.alpha = Math.max(0.45, bird.alpha - dt * 0.4);
+        }
+      });
+
+      for (let i = state.pipes.length - 1; i >= 0; i--) {
+        const pipe = state.pipes[i];
+        pipe.x -= pipeSpeed * dt;
+
+        const p1 = state.birds.p1;
+        if (p1 && p1.alive && !pipe.passedP1 && pipe.x + pipe.width < p1.x) {
+          pipe.passedP1 = true;
+          p1.score += 1;
+          audio.playScore(false);
+          spawnScoreParticles(p1.x + 10, p1.y - 12, true);
+          updateHudScores();
+
+          const gapBottomY = pipe.gapTop + pipe.gapHeight;
+          const nearTop = Math.abs((p1.y - p1.radius) - pipe.gapTop) < 12;
+          const nearBottom = Math.abs(gapBottomY - (p1.y + p1.radius)) < 12;
+
+          if (state.mode === 'ai' && state.speechTimer <= 0.3) {
+            if (nearTop || nearBottom) {
+              setIrisSpeech(pickRandom(IRIS_QUOTES.nearMiss), 2.7);
+            } else if (state.birds.p2 && state.birds.p2.alive && p1.score > state.birds.p2.score) {
+              setIrisSpeech(pickRandom(IRIS_QUOTES.p1Ahead), 2.8);
+            }
+          }
+        }
+
+        const p2 = state.birds.p2;
+        if (p2 && p2.alive && !pipe.passedP2 && pipe.x + pipe.width < p2.x) {
+          pipe.passedP2 = true;
+          p2.score += 1;
+          audio.playScore(true);
+          spawnScoreParticles(p2.x + 10, p2.y - 12, false);
+          updateHudScores();
+
+          if (state.mode === 'ai' && state.speechTimer <= 0.25) {
+            if (p2.score <= 3) {
+              setIrisSpeech(pickRandom(IRIS_QUOTES.earlyPipes), 2.7);
+            } else if (p2.score % 2 === 0) {
+              setIrisSpeech(pickRandom(IRIS_QUOTES.pipePass), 2.8);
+            }
+          }
+        }
+
+        checkBirdCollisions(p1, pipe);
+        checkBirdCollisions(p2, pipe);
+
+        if (pipe.x + pipe.width < -60) {
+          state.pipes.splice(i, 1);
+        }
+      }
+
+      checkBirdCollisions(state.birds.p1, null);
+      checkBirdCollisions(state.birds.p2, null);
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 320 * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          state.particles.splice(i, 1);
+        }
+      }
+
+      for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatingTexts[i];
+        ft.y += ft.vy * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) {
+          state.floatingTexts.splice(i, 1);
+        }
+      }
+
+      const bothDown = (!state.birds.p1 || !state.birds.p1.alive) && (!state.birds.p2 || !state.birds.p2.alive);
+      if (bothDown) {
+        finishRound();
+      }
+    }
+
+    function update(dt) {
+      const clampedDt = Math.min(dt, 0.05);
+      state.elapsed += clampedDt;
+
+      if (state.speechTimer > 0) {
+        state.speechTimer -= clampedDt;
+        if (state.speechTimer <= 0) {
+          hideIrisSpeech();
+        }
+      }
+
+      if (state.screenShake > 0) {
+        state.screenShake = Math.max(0, state.screenShake - clampedDt * 28);
+      }
+
+      if (state.screen === 'menu') {
+        state.groundScroll = (state.groundScroll + 90 * clampedDt) % 48;
+        state.cloudScroll = (state.cloudScroll + 18 * clampedDt) % 260;
+        return;
+      }
+
+      if (state.screen !== 'playing') return;
+
+      state.physicsAccumulator += clampedDt;
+      while (state.physicsAccumulator >= CONFIG.fixedStep && state.screen === 'playing') {
+        stepPhysicsSubstep(CONFIG.fixedStep);
+        state.physicsAccumulator -= CONFIG.fixedStep;
+      }
+    }
+
+    // --- 14. RENDERIZAÇÃO NO CANVAS (PALETA AZUL & LARANJA) ---
+    function drawBackground() {
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, state.groundY);
+      skyGrad.addColorStop(0, '#07244c');
+      skyGrad.addColorStop(0.55, '#0284c7');
+      skyGrad.addColorStop(1, '#bae6fd');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, state.width, state.groundY);
+
+      const sunX = state.width * 0.78;
+      const sunY = Math.max(82, state.groundY * 0.18);
+      const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 76);
+      sunGlow.addColorStop(0, 'rgba(255, 237, 213, 0.98)');
+      sunGlow.addColorStop(0.35, 'rgba(251, 146, 60, 0.55)');
+      sunGlow.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = sunGlow;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 76, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
+      const spacing = 260;
+      for (let x = -spacing - state.cloudScroll; x < state.width + spacing; x += spacing) {
+        drawCloud(x, state.groundY * 0.22, 1.0);
+        drawCloud(x + 135, state.groundY * 0.34, 0.75);
+      }
+
+      ctx.fillStyle = 'rgba(3, 105, 161, 0.34)';
+      ctx.beginPath();
+      ctx.moveTo(0, state.groundY);
+      for (let x = 0; x <= state.width + 80; x += 80) {
+        const h = 34 + Math.sin((x + state.cloudScroll * 1.4) * 0.012) * 16;
+        ctx.lineTo(x, state.groundY - h);
+      }
+      ctx.lineTo(state.width, state.groundY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawCloud(x, y, scale) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.arc(20, -6, 26, 0, Math.PI * 2);
+      ctx.arc(44, 0, 20, 0, Math.PI * 2);
+      ctx.arc(22, 8, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawPipes() {
+      const lipHeight = 26;
+      const lipOverhang = 5;
+
+      state.pipes.forEach((pipe) => {
+        const topBodyH = Math.max(0, pipe.gapTop - lipHeight);
+        const pipeGrad = ctx.createLinearGradient(pipe.x, 0, pipe.x + pipe.width, 0);
+        pipeGrad.addColorStop(0, '#c2410c');
+        pipeGrad.addColorStop(0.28, '#fb923c');
+        pipeGrad.addColorStop(0.72, '#f97316');
+        pipeGrad.addColorStop(1, '#7c2d12');
+
+        ctx.fillStyle = pipeGrad;
+        ctx.strokeStyle = '#431407';
+        ctx.lineWidth = 3;
+
+        if (topBodyH > 0) {
+          ctx.fillRect(pipe.x, 0, pipe.width, topBodyH);
+          ctx.strokeRect(pipe.x, 0, pipe.width, topBodyH);
+        }
+
+        const topLipY = Math.max(0, pipe.gapTop - lipHeight);
+        ctx.fillRect(pipe.x - lipOverhang, topLipY, pipe.width + lipOverhang * 2, lipHeight);
+        ctx.strokeRect(pipe.x - lipOverhang, topLipY, pipe.width + lipOverhang * 2, lipHeight);
+
+        const bottomY = pipe.gapTop + pipe.gapHeight;
+        const bottomH = Math.max(0, state.groundY - bottomY);
+
+        if (bottomH > 0) {
+          ctx.fillRect(pipe.x, bottomY, pipe.width, bottomH);
+          ctx.strokeRect(pipe.x, bottomY, pipe.width, bottomH);
+
+          const bLipH = Math.min(lipHeight, bottomH);
+          ctx.fillRect(pipe.x - lipOverhang, bottomY, pipe.width + lipOverhang * 2, bLipH);
+          ctx.strokeRect(pipe.x - lipOverhang, bottomY, pipe.width + lipOverhang * 2, bLipH);
+        }
+      });
+    }
+
+    function drawGround() {
+      const groundH = state.height - state.groundY;
+      const bandH = Math.min(20, groundH * 0.28);
+
+      const dirtGrad = ctx.createLinearGradient(0, state.groundY, 0, state.height);
+      dirtGrad.addColorStop(0, '#0c4a6e');
+      dirtGrad.addColorStop(1, '#082f49');
+      ctx.fillStyle = dirtGrad;
+      ctx.fillRect(0, state.groundY, state.width, groundH);
+
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(0, state.groundY, state.width, bandH);
+
+      ctx.fillStyle = '#ea580c';
+      for (let x = -48 - state.groundScroll; x < state.width + 48; x += 24) {
+        ctx.beginPath();
+        ctx.moveTo(x, state.groundY);
+        ctx.lineTo(x + 12, state.groundY);
+        ctx.lineTo(x + 4, state.groundY + bandH);
+        ctx.lineTo(x - 8, state.groundY + bandH);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, state.groundY);
+      ctx.lineTo(state.width, state.groundY);
+      ctx.stroke();
+    }
+
+    function drawBird(bird) {
+      if (!bird) return;
+
+      ctx.save();
+      ctx.globalAlpha = bird.alpha;
+      ctx.translate(bird.x, bird.y);
+
+      ctx.save();
+      ctx.font = '800 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      const label = bird.id === 'p1' ? 'VOCÊ' : 'IRIS';
+      const labelW = ctx.measureText(label).width + 10;
+      ctx.fillStyle = bird.id === 'p1' ? 'rgba(2, 132, 199, 0.92)' : 'rgba(147, 51, 234, 0.94)';
+      ctx.beginPath();
+      ctx.roundRect(-labelW / 2, -bird.radius - 24, labelW, 16, 6);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, 0, -bird.radius - 12);
+      ctx.restore();
+
+      ctx.rotate(bird.rotation);
+
+      const r = bird.radius;
+      const isP1 = bird.id === 'p1';
+
+      const bodyGrad = ctx.createLinearGradient(-r, -r, r, r);
+      if (isP1) {
+        bodyGrad.addColorStop(0, '#38bdf8');
+        bodyGrad.addColorStop(0.65, '#0284c7');
+        bodyGrad.addColorStop(1, '#1d4ed8');
+      } else {
+        bodyGrad.addColorStop(0, '#c084fc');
+        bodyGrad.addColorStop(0.65, '#9333ea');
+        bodyGrad.addColorStop(1, '#6b21a8');
+      }
+
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.12, r * 0.96, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!isP1) {
+        ctx.fillStyle = '#e879f9';
+        ctx.strokeStyle = '#082f49';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-2, -r * 0.88);
+        ctx.lineTo(-10, -r * 1.45);
+        ctx.lineTo(3, -r * 1.12);
+        ctx.lineTo(8, -r * 1.38);
+        ctx.lineTo(7, -r * 0.86);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      const eyeX = r * 0.42;
+      const eyeY = -r * 0.22;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(eyeX, eyeY, r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#082f49';
+      ctx.beginPath();
+      ctx.arc(eyeX + 2.2, eyeY, r * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      if (isP1) {
+        ctx.moveTo(eyeX - 6, eyeY - 7);
+        ctx.lineTo(eyeX + 6, eyeY - 5);
+      } else {
+        ctx.moveTo(eyeX - 6, eyeY - 5);
+        ctx.lineTo(eyeX + 6, eyeY - 9);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = isP1 ? '#fb923c' : '#38bdf8';
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.85, 0);
+      ctx.lineTo(r * 1.48, 3);
+      ctx.lineTo(r * 0.85, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const wingOffsetY = Math.sin(bird.wingPhase) * 4.5;
+      ctx.fillStyle = isP1 ? '#fdba74' : '#d8b4fe';
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.22, 2 + wingOffsetY * 0.5, r * 0.52, r * 0.32, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawParticlesAndTexts() {
+      state.particles.forEach((pt) => {
+        const alpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      state.floatingTexts.forEach((ft) => {
+        const alpha = Math.max(0, ft.life / ft.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = '900 18px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.lineWidth = 4;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      });
+    }
+
+    function render() {
+      ctx.save();
+
+      if (state.screenShake > 0) {
+        const dx = (Math.random() - 0.5) * state.screenShake;
+        const dy = (Math.random() - 0.5) * state.screenShake;
+        ctx.translate(dx, dy);
+      }
+
+      drawBackground();
+      drawPipes();
+      drawGround();
+
+      if (state.screen !== 'menu') {
+        drawBird(state.birds.p2);
+        drawBird(state.birds.p1);
+        drawParticlesAndTexts();
+      }
+
+      ctx.restore();
+    }
+
+    function gameLoop(timestamp) {
+      if (!state.lastTime) state.lastTime = timestamp;
+      const dt = (timestamp - state.lastTime) / 1000;
+      state.lastTime = timestamp;
+
+      update(dt);
+      render();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // --- 15. REDIMENSIONAMENTO RESPONSIVO DO CANVAS ---
+    function resizeCanvas() {
+      const rect = dom.stageWrapper.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      state.width = Math.max(320, Math.floor(rect.width));
+      state.height = Math.max(420, Math.floor(rect.height));
+      state.groundY = Math.floor(state.height * (1 - CONFIG.groundHeightRatio));
+
+      dom.canvas.width = Math.floor(state.width * dpr);
+      dom.canvas.height = Math.floor(state.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (state.birds.p1) {
+        const baseX = Math.max(85, Math.min(state.width * 0.24, 210));
+        state.birds.p1.x = baseX;
+        if (state.birds.p1.y > state.groundY - state.birds.p1.radius) {
+          state.birds.p1.y = state.groundY - state.birds.p1.radius;
+        }
+      }
+      if (state.birds.p2) {
+        const baseX = Math.max(85, Math.min(state.width * 0.24, 210)) + 28;
+        state.birds.p2.x = baseX;
+        if (state.birds.p2.y > state.groundY - state.birds.p2.radius) {
+          state.birds.p2.y = state.groundY - state.birds.p2.radius;
+        }
+      }
+    }
+
+    // --- 16. CONTROLES DE UI, TECLADO E TOQUE ---
+    function updateModeUI() {
+      const isAi = state.mode === 'ai';
+
+      if (isAi) {
+        dom.modeAiBtn.className =
+          'btn-arcade p-3 rounded-2xl border-2 border-orange-400 bg-orange-500/20 text-left cursor-pointer';
+        dom.modePvpBtn.className =
+          'btn-arcade p-3 rounded-2xl border border-sky-400/25 bg-sky-950/60 text-left cursor-pointer';
+        dom.hintLeft.innerHTML =
+          'Você: <span class="text-sky-300 font-bold">ESPAÇO / ↑</span> ou <span class="text-orange-300 font-bold">Toque</span>';
+        dom.startIrisControlKeys.textContent = 'Piloto Automático (IA Pro)';
+        dom.hintRight.innerHTML = 'Iris: <span class="text-orange-300 font-bold">Modo IA Ativo</span>';
+      } else {
+        dom.modePvpBtn.className =
+          'btn-arcade p-3 rounded-2xl border-2 border-orange-400 bg-orange-500/20 text-left cursor-pointer';
+        dom.modeAiBtn.className =
+          'btn-arcade p-3 rounded-2xl border border-sky-400/25 bg-sky-950/60 text-left cursor-pointer';
+        dom.hintLeft.innerHTML =
+          'Você: <span class="text-sky-300 font-bold">ESPAÇO</span> ou <span class="text-orange-300 font-bold">Toque Esq.</span>';
+        dom.startIrisControlKeys.textContent = 'Seta Cima / W / Toque Dir.';
+        dom.hintRight.innerHTML =
+          'Iris: <span class="text-orange-300 font-bold">↑ / W</span> ou <span class="text-orange-300 font-bold">Toque Dir.</span>';
+      }
+
+      updateHudScores();
+    }
+
+    function startNewRound(incrementRound = false) {
+      if (incrementRound) {
+        state.round += 1;
+      }
+      state.physicsAccumulator = 0;
+      audio.ensureContext();
+      dom.startOverlay.classList.add('hidden');
+      dom.gameOverOverlay.classList.add('hidden');
+      dom.gameplayHint.classList.remove('hidden');
+
+      state.screen = 'playing';
+      resetRoundBirds();
+
+      flapBird(state.birds.p1);
+      if (state.mode === 'ai') {
+        flapBird(state.birds.p2);
+        setIrisSpeech(pickRandom(IRIS_QUOTES.opening), 3.1);
+      } else {
+        hideIrisSpeech();
+      }
+    }
+
+    function openMainMenu() {
+      state.screen = 'menu';
+      state.physicsAccumulator = 0;
+      dom.gameOverOverlay.classList.add('hidden');
+      dom.gameplayHint.classList.add('hidden');
+      dom.startOverlay.classList.remove('hidden');
+      hideIrisSpeech();
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (state.screen === 'playing') {
+          flapBird(state.birds.p1);
+        } else if (state.screen === 'gameover') {
+          startNewRound(true);
+        } else if (state.screen === 'menu') {
+          startNewRound(false);
+        }
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        if (state.screen === 'playing') {
+          if (state.mode === 'pvp') {
+            flapBird(state.birds.p2);
+          } else {
+            flapBird(state.birds.p1);
+          }
+        }
+      } else if (e.code === 'KeyM') {
+        toggleMute();
+      }
+    });
+
+    dom.canvas.addEventListener('pointerdown', (e) => {
+      if (state.screen !== 'playing') return;
+      e.preventDefault();
+      audio.ensureContext();
+
+      const rect = dom.canvas.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / rect.width;
+
+      if (state.mode === 'ai') {
+        flapBird(state.birds.p1);
+      } else {
+        if (relX < 0.5) {
+          flapBird(state.birds.p1);
+        } else {
+          flapBird(state.birds.p2);
+        }
+      }
+    });
+
+    dom.modeAiBtn.addEventListener('click', () => {
+      state.mode = 'ai';
+      updateModeUI();
+    });
+
+    dom.modePvpBtn.addEventListener('click', () => {
+      state.mode = 'pvp';
+      updateModeUI();
+    });
+
+    dom.btnStartGame.addEventListener('click', () => {
+      startNewRound(false);
+    });
+
+    dom.btnRestartGame.addEventListener('click', () => {
+      startNewRound(true);
+    });
+
+    dom.btnBackToMenu.addEventListener('click', () => {
+      openMainMenu();
+    });
+
+    dom.btnMenuTop.addEventListener('click', () => {
+      openMainMenu();
+    });
+
+    function toggleMute() {
+      const nextMuted = !audio.muted;
+      audio.setMuted(nextMuted);
+      dom.btnMute.textContent = nextMuted ? '🔇' : '🔊';
+      showToast(nextMuted ? 'Áudio silenciado' : 'Áudio ativado');
+    }
+
+    dom.btnMute.addEventListener('click', toggleMute);
+    window.addEventListener('resize', resizeCanvas);
+
+    // --- 17. INICIALIZAÇÃO ---
+    resizeCanvas();
+    updateModeUI();
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
+```
